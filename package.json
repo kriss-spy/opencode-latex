@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
   "name": "opencode-latex",
-  "version": "0.2.1",
+  "version": "0.3.0-beta.1",
   "description": "Render LaTeX from OpenCode agent messages as terminal images.",
   "type": "module",
   "license": "MIT",
@@ -23,15 +23,16 @@
     "prepack": "bun run check"
   },
   "dependencies": {
-    "@opencode/plugin": "2.2.2",
     "opentui-math": "0.1.0"
   },
   "peerDependencies": {
-    "@opentui/core": ">=0.7.0 <0.8.0",
+    "@opencode/plugin": ">=2.4.0",
+    "@opentui/core": ">=0.9.4 <0.10.0",
     "solid-js": ">=1.9.0"
   },
   "devDependencies": {
-    "@opentui/core": "0.7.0",
+    "@opencode/plugin": "2.4.2",
+    "@opentui/core": "0.9.9",
     "@types/bun": "^1.2.23",
     "solid-js": "^1.9.9",
     "typescript": "^5.9.2"

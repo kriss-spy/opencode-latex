@@ -95,12 +95,12 @@ describe("TUI renderer registration", () => {
     const builtin: MarkdownCodeBlockRenderer = () => new TextRenderable(registered.setup.renderer, {
       content: "Built-in math", height: 1,
     })
-    // OpenCode 2.2.2 packages/tui/src/plugin/markdown.ts folds registrations
+    // OpenCode 2.4.2 packages/tui/src/plugin/markdown.ts folds registrations
     // in this order. Duplicate checks apply within each plugin, not globally.
     const contributions = [{ latex: builtin, math: builtin }, { latex: registered.renderCodeBlock! }]
     const markdown = new MarkdownRenderable(registered.setup.renderer, {
       syntaxStyle: SyntaxStyle.fromStyles({}, registered.setup.renderer.nativeScene),
-      renderNode: createMarkdownCodeBlockRenderer(Object.assign({}, ...contributions)),
+      renderBlock: createMarkdownCodeBlockRenderer(Object.assign({}, ...contributions)),
       content: "```latex\n\\frac{1}{2}\n```\n\n```math\nx^2\n```",
     })
     registered.setup.renderer.root.add(markdown)
@@ -108,6 +108,8 @@ describe("TUI renderer registration", () => {
     const frame = registered.setup.captureCharFrame()
     expect(frame).toContain("─")
     expect(frame).toContain("Built-in math")
+    expect(frame).not.toContain("\\frac")
+    expect(frame).not.toContain("```")
   })
 
   test("imports with the newer host's Unicode registry metadata", () => {

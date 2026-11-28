@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here.
 
+## 0.3.0-beta.1 - 2026-11-28
+
+- Requires OpenCode 2.4.0+ and OpenTUI Core >=0.9.4 <0.10.0. Drops support for Core 0.7.x and 0.8.x.
+- Migrates the Markdown renderer to `block.text` and the coexistence test to `renderBlock`. Updates the renderer API for OpenCode 2.4.x. Windows confirmation for issue #8 is pending.
+- Passes Linux automated checks with plugin SDK 2.4.2 and Core 0.9.9, including graphical output, cell fallback, and render-mode preferences.
+- Updates installation and troubleshooting guidance. Exact package pins require a manual upgrade.
+
+- Known issue: SIXEL formula backgrounds can differ from surrounding blocks in Obsidian (#7).
+- Distributed as a GitHub prerelease tarball; npm `latest` remains unchanged.
+
 ## 0.2.1 - 2026-11-03
 
 - Uses `io.github.kriss-spy.opencode-latex` and `io.github.kriss-spy.opencode-latex.tui` IDs to avoid OpenCode's built-in `opencode.latex` ID.

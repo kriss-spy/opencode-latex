@@ -113,10 +113,10 @@ export default Plugin.define({
       ],
     }))
 
-    return context.markdown.registerCodeBlockRenderer(LANGUAGE, (token, render) => {
+    return context.markdown.registerCodeBlockRenderer(LANGUAGE, (block, render) => {
       try {
         const renderable = new GraphicalLatexRenderable(context.renderer, {
-          content: normalizeLatexSource(token.text),
+          content: normalizeLatexSource(block.text),
           displayMode: true,
           fallback: "source",
           foregroundColor: color,
