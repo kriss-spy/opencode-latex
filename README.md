@@ -36,22 +36,24 @@ Use this package for MathJax image rendering, including nested expressions and d
 
 ## Install
 
-Version 0.3.0 is distributed through the [GitHub release](https://github.com/kriss-spy/opencode-latex/releases/tag/v0.3.0). npm publication is pending; npm `latest` is still 0.2.0.
+Install version 0.3.0 through OpenCode:
 
-1. Download and extract `opencode-latex-0.3.0.tgz` from the release.
-2. Run `npm install` in the extracted `package` directory.
-3. Replace the existing LaTeX entry in `opencode.jsonc` with that directory's absolute path.
+```sh
+opencode plugin add opencode-latex@0.3.0
+```
 
-For example, on Windows:
+Alternatively, replace the existing LaTeX entry in `opencode.jsonc`:
 
 ```jsonc
 {
   "$schema": "https://opencode.ai/config.json",
-  "plugins": ["C:/Users/YOUR_NAME/opencode-latex/package"]
+  "plugins": ["opencode-latex@0.3.0"]
 }
 ```
 
-Use your actual extraction path. Forward slashes avoid JSON backslash escaping. Preserve other plugins and remove duplicate LaTeX entries.
+Preserve your other plugins and remove duplicate LaTeX entries.
+
+The [GitHub release](https://github.com/kriss-spy/opencode-latex/releases/tag/v0.3.0) also includes a package tarball. For a local install, extract it, run `npm install` in its `package` directory, and configure that directory's absolute path. Use forward slashes in Windows JSON paths.
 
 Core 0.9.9 declares Node.js >=26.4.0. Use that version or newer for a local npm install. Node 24 can emit an `EBADENGINE` warning. The Windows reporter tested beta.2 with Node 24 successfully; OpenCode uses its bundled runtime to render formulas.
 
@@ -59,7 +61,7 @@ The package's `./tui` companion loads automatically. Restart OpenCode after inst
 
 Version 0.3.0 requires OpenCode 2.4.0+ and Core 0.9.4+. Core 0.7.x and 0.8.x are not supported.
 
-Exact pins such as `opencode-latex@0.2.0` are not auto-updated by OpenCode 2.4.0's version-range plugin updater. Replace the pinned entry with the extracted package path for this release. Remove duplicate entries before restarting OpenCode.
+Exact pins such as `opencode-latex@0.2.0` are not auto-updated by OpenCode 2.4.0's version-range plugin updater. Upgrade the pinned entry manually to `opencode-latex@0.3.0`. Remove duplicate entries before restarting OpenCode.
 
 The server ID is `io.github.kriss-spy.opencode-latex`. The TUI ID is `io.github.kriss-spy.opencode-latex.tui`. Package configuration paths stay the same. If you use ID-based enable/disable selectors, update the old `opencode.latex.tui` selector to the new TUI ID. `opencode.latex` now refers only to OpenCode's built-in renderer.
 
@@ -118,7 +120,7 @@ Options are optional:
 {
   "plugins": [
     {
-      "package": "/absolute/path/to/extracted/package",
+      "package": "opencode-latex@0.3.0",
       "options": {
         "color": "#d4d4d4",
         "graphicsMode": "auto",
