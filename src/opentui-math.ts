@@ -1,14 +1,18 @@
 import {
+  BoxRenderable,
+  ScrollBoxRenderable,
   ImageRenderable,
   NativeImage,
+  RGBA,
+  parseColor,
   type ColorInput,
   type ImageRenderProtocol,
   type OptimizedBuffer,
-  type RGBA,
   type RenderContext,
 } from "@opentui/core"
 import { MeasureMode, type MeasureFunction } from "@opentui/core/yoga"
-import { LatexRenderable, type LatexRenderableOptions } from "opentui-math"
+import { type LatexRenderableOptions } from "opentui-math"
+import { CellLatexRenderable as LatexRenderable } from "./cell-latex.js"
 import { renderLatexToPng, type RenderedMathImage } from "opentui-math/graphics"
 
 export type GraphicsMode = "auto" | "kitty" | "cells"
@@ -21,6 +25,7 @@ export interface GraphicalLatexRenderableOptions extends LatexRenderableOptions 
   maxRasterHeight?: number
   maxRasterPixels?: number
   graphicsForegroundColor?: string
+  graphicsBackgroundColor?: ColorInput | (() => ColorInput)
 }
 
 const DEFAULT_CELL_WIDTH = 8
@@ -64,6 +69,8 @@ export class GraphicalLatexRenderable extends LatexRenderable {
   private runtimeImage: NativeImage | undefined
   private sixelRuntimeImage: NativeImage | undefined
   private sixelSizeKey: string | undefined
+  private sixelBackgroundKey: string | undefined
+  private readonly graphicsBackground: ColorInput | (() => ColorInput) | undefined
   private imageColumns = 0
   private imageRows = 0
   private rasterRevision = 0
@@ -75,6 +82,7 @@ export class GraphicalLatexRenderable extends LatexRenderable {
     super(ctx, options)
     this.graphicsContext = ctx
     this.graphicsMode = options.graphicsMode ?? "auto"
+    this.graphicsBackground = options.graphicsBackgroundColor
     this.fontSize = positiveNumber(options.fontSize, 20)
     this.pixelRatio = positiveNumber(options.pixelRatio, 2)
     this.graphicsParseOptions = {
@@ -266,6 +274,9 @@ export class GraphicalLatexRenderable extends LatexRenderable {
   }
 
   private readonly handleFrame = (): void => {
+    if (this.sixelRuntimeImage && this.sixelBackgroundKey !== this.resolveGraphicsBackground().toInts().join(":")) {
+      this.requestRender()
+    }
     if (
       this.canUseGraphics() &&
       !this.image &&
@@ -387,18 +398,58 @@ export class GraphicalLatexRenderable extends LatexRenderable {
     if (!source) return undefined
     const canvasWidth = Math.max(source.width, Math.ceil(source.width * cellPixelWidth / contentPixelWidth))
     const canvasHeight = Math.max(source.height, Math.ceil(source.height * cellPixelHeight / contentPixelHeight))
-    const sizeKey = `${canvasWidth}:${canvasHeight}`
+    const background = this.resolveGraphicsBackground().toInts()
+    const backgroundKey = background.join(":")
+    const sizeKey = `${canvasWidth}:${canvasHeight}:${backgroundKey}`
     if (!this.sixelRuntimeImage || this.sixelSizeKey !== sizeKey) {
       this.disposeSixelRuntimeImage()
-      // Keep full terminal-cell coverage. Core handles transparent
-      // padding during native SIXEL encoding.
-      this.sixelRuntimeImage = source.extend({
-        right: canvasWidth - source.width,
-        bottom: canvasHeight - source.height,
+      // Transparent SIXEL pixels expose the terminal default, not the painted
+      // block below. Flatten both the formula and its cell padding explicitly.
+      const pixel = NativeImage.fromRgba(new Uint8Array(background), 1, 1, undefined, {
+        owner: this.graphicsContext.nativeScene.resourceContext,
       })
+      let canvas: NativeImage | undefined
+      let padded: NativeImage | undefined
+      try {
+        canvas = pixel.resize({ width: canvasWidth, height: canvasHeight })
+        padded = source.extend({ right: canvasWidth - source.width, bottom: canvasHeight - source.height })
+        this.sixelRuntimeImage = canvas.composite(padded)
+      } finally {
+        pixel.dispose()
+        canvas?.dispose()
+        padded?.dispose()
+      }
       this.sixelSizeKey = sizeKey
+      this.sixelBackgroundKey = backgroundKey
     }
     return prepareRuntimeImage(this.sixelRuntimeImage, cellPixelWidth, cellPixelHeight)
+  }
+
+  private resolveGraphicsBackground(): RGBA {
+    const layers = [super.backgroundColor]
+    for (let node = this.parent; node; node = node.parent) {
+      // Newer 0.9 hosts keep these painted parts outside the renderable tree.
+      // Older 0.9 hosts expose real boxes, already visited through parent.
+      if (node instanceof ScrollBoxRenderable && !(node.content instanceof BoxRenderable)) {
+        layers.push(node.content.backgroundColor, node.viewport.backgroundColor, node.wrapper.backgroundColor)
+      }
+      if (node instanceof BoxRenderable && node.shouldFill) layers.push(node.backgroundColor)
+      if (layers.at(-1)!.a === 1) break
+    }
+    const opaque = layers.find((layer) => layer.a === 1)
+    const configured = opaque ?? (typeof this.graphicsBackground === "function"
+      ? this.graphicsBackground() : this.graphicsBackground)
+    let background = parseColor(configured ?? RGBA.defaultBackground())
+    for (const layer of layers.reverse()) {
+      const alpha = layer.a
+      background = RGBA.fromValues(
+        layer.r * alpha + background.r * (1 - alpha),
+        layer.g * alpha + background.g * (1 - alpha),
+        layer.b * alpha + background.b * (1 - alpha),
+        1,
+      )
+    }
+    return background
   }
 
   private disposeRuntimeImage(): void {
@@ -411,6 +462,7 @@ export class GraphicalLatexRenderable extends LatexRenderable {
     this.sixelRuntimeImage?.dispose()
     this.sixelRuntimeImage = undefined
     this.sixelSizeKey = undefined
+    this.sixelBackgroundKey = undefined
   }
 }
 

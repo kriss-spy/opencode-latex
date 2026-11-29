@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { NativeImage, MarkdownRenderable, SyntaxStyle, TextRenderable, createMarkdownCodeBlockRenderer, type MarkdownCodeBlockRenderer } from "@opentui/core"
+import { BoxRenderable, NativeImage, MarkdownRenderable, RGBA, SyntaxStyle, TextRenderable, createMarkdownCodeBlockRenderer, type MarkdownCodeBlockRenderer } from "@opentui/core"
 import { createTestRenderer, setRendererCapabilities } from "@opentui/core/testing"
 import plugin, { normalizeLatexSource } from "../src/tui.js"
 import { GraphicalLatexRenderable } from "../src/opentui-math.js"
@@ -40,6 +40,7 @@ async function setupPlugin(
     renderer: setup.renderer,
     options,
     themeMode: "dark",
+    theme: { background: { base: RGBA.fromHex("#242424") } },
     markdown: {
       registerCodeBlockRenderer(nextLanguage: string, renderer: MarkdownCodeBlockRenderer) {
         language = nextLanguage
@@ -89,6 +90,63 @@ async function setupPlugin(
 }
 
 describe("TUI renderer registration", () => {
+  test("renders aligned continuation rows in cells mode without changing the source", async () => {
+    const registered = await setupPlugin({ graphicsMode: "cells" })
+    const source = String.raw`\begin{aligned}
+x &= a + b \\
+&= c
+\end{aligned}`
+    let formula: GraphicalLatexRenderable | undefined
+    const markdown = new MarkdownRenderable(registered.setup.renderer, {
+      syntaxStyle: SyntaxStyle.fromStyles({}, registered.setup.renderer.nativeScene),
+      renderBlock: createMarkdownCodeBlockRenderer({ latex: (block, render) => {
+        const result = registered.renderCodeBlock!(block, render)
+        formula = result as GraphicalLatexRenderable
+        return result
+      } }),
+      content: `\`\`\`latex\n${source}\n\`\`\``,
+    })
+    registered.setup.renderer.root.add(markdown)
+    await registered.setup.renderOnce()
+    expect(formula?.content).toBe(source)
+    expect(formula?.latexError).toBeUndefined()
+    const frame = registered.setup.captureCharFrame()
+    expect(frame).toContain("= c")
+    expect(frame).not.toContain("\\begin")
+  })
+
+  test("composites SIXEL padding over the enclosing block and refreshes it after a theme change", async () => {
+    const setup = await createTestRenderer({ width: 40, height: 10, backgroundColor: "#242424" })
+    cleanups.push(() => setup.renderer.destroy())
+    setRendererCapabilities(setup.renderer, { sixel: true, kitty_graphics: false })
+    Object.defineProperty(setup.renderer, "resolution", {
+      configurable: true, value: { width: 400, height: 200 },
+    })
+    const block = new BoxRenderable(setup.renderer, { backgroundColor: "#333333", width: 40, height: 10 })
+    const formula = new GraphicalLatexRenderable(setup.renderer, { content: String.raw`\frac{1}{2}` })
+    block.add(formula)
+    setup.renderer.root.add(block)
+    expect(await formula.whenGraphicsReady()).toBe(true)
+    await setup.renderOnce()
+    let image: NativeImage | undefined
+    const draw = () => (formula as unknown as { renderGraphics(buffer: unknown): void }).renderGraphics({
+      drawImage(value: NativeImage) { image = value; return true },
+    })
+    draw()
+    const first = image!
+    expect(Array.from(first.raw().data.slice(-4))).toEqual([51, 51, 51, 255])
+    formula.y = 1
+    draw()
+    expect(image).toBe(first)
+    block.backgroundColor = "#e6e6e6"
+    await setup.renderOnce()
+    await setup.renderOnce()
+    draw()
+    expect(Array.from(image!.raw().data.slice(-4))).toEqual([230, 230, 230, 255])
+    expect(image).not.toBe(first)
+    expect(() => first.raw()).toThrow()
+  })
+
   test("coexists with built-in latex and math contributions under the host's last-wins rule", async () => {
     const registered = await setupPlugin({ graphicsMode: "cells" })
     expect(plugin.id).toBe("io.github.kriss-spy.opencode-latex.tui")
@@ -233,7 +291,7 @@ describe("TUI renderer registration", () => {
     expect(() => first.raw()).toThrow()
   })
 
-  test("reuses padded SIXEL images across scrolling and preserves transparency", async () => {
+  test("reuses opaque padded SIXEL images across scrolling", async () => {
     const setup = await createTestRenderer({ width: 40, height: 10 })
     cleanups.push(() => setup.renderer.destroy())
     setRendererCapabilities(setup.renderer, { sixel: true, kitty_graphics: false })
@@ -260,7 +318,7 @@ describe("TUI renderer registration", () => {
     expect(first.width).toBe(first.columns * 10)
     expect(first.height).toBe(first.rows * 20)
     const pixels = first.image.raw()
-    expect(pixels.data.at(-1)).toBe(0)
+    expect(pixels.data.at(-1)).toBe(255)
     renderable.y = 1
     await setup.renderOnce()
     draw()
@@ -483,7 +541,7 @@ I^2 &= \left(\int_{-\infty}^{\infty} e^{-x^2} dx\right)^2 \\
     registered.setup.renderer.root.add(renderable)
 
     expect(renderable.content).toBe(expected)
-    expect(renderable.latexError).toBeDefined()
+    expect(renderable.latexError).toBeUndefined()
     expect(await renderable.whenGraphicsReady()).toBe(true)
     renderable.destroy()
   })

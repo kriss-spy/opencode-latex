@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here.
 
+## 0.3.0 - 2026-11-29
+
+- Fixes SIXEL formula backgrounds and padding by compositing over enclosing block fills, including scroll container backgrounds. Refreshes cached images when the background changes (#7). Kitty keeps transparent pixels.
+- Includes the OpenCode 2.4 / OpenTUI 0.9 renderer migration. The Windows reporter confirmed the beta.2 candidate resolves silent raw-source fallback (#8).
+- Fixes empty alignment cells and continuation rows in Unicode cells mode. Keeps original TeX for graphics and public content, preserves literal text, and supports macro-generated alignment cells (#9).
+- Renders `\blacksquare` as ■ in cells mode.
+- Requires OpenCode 2.4.0+ and Core >=0.9.4 <0.10.0. Older hosts require separate compatibility code.
+- Passes typecheck and 42 tests on Core 0.9.4 / SDK 2.4.0 and Core 0.9.9 / SDK 2.4.2. Final SIXEL screenshot checks pass on Linux Obsidian 1.14.5. New fixes have not been retested on Windows.
+
 ## 0.3.0-beta.2 - 2026-11-28
 
 - Requires OpenCode 2.4.0+ and OpenTUI Core >=0.9.4 <0.10.0. Drops support for Core 0.7.x and 0.8.x.

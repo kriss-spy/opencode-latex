@@ -121,6 +121,7 @@ export default Plugin.define({
           fallback: "source",
           foregroundColor: color,
           graphicsForegroundColor: color,
+          graphicsBackgroundColor: () => context.theme.background.base,
           graphicsMode: effectiveMode(),
           fontSize,
           pixelRatio,

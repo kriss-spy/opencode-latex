@@ -1,0 +1,95 @@
+[
+  {
+    "case": "before",
+    "pixels": [
+      {
+        "inside": [
+          41,
+          41,
+          41
+        ],
+        "outside": [
+          54,
+          54,
+          54
+        ],
+        "difference": 13
+      },
+      {
+        "inside": [
+          41,
+          41,
+          41
+        ],
+        "outside": [
+          54,
+          54,
+          54
+        ],
+        "difference": 13
+      }
+    ]
+  },
+  {
+    "case": "after",
+    "pixels": [
+      {
+        "inside": [
+          54,
+          54,
+          54
+        ],
+        "outside": [
+          54,
+          54,
+          54
+        ],
+        "difference": 0
+      },
+      {
+        "inside": [
+          54,
+          54,
+          54
+        ],
+        "outside": [
+          54,
+          54,
+          54
+        ],
+        "difference": 0
+      }
+    ]
+  },
+  {
+    "case": "light",
+    "pixels": [
+      {
+        "inside": [
+          229,
+          229,
+          229
+        ],
+        "outside": [
+          229,
+          229,
+          229
+        ],
+        "difference": 0
+      },
+      {
+        "inside": [
+          229,
+          229,
+          229
+        ],
+        "outside": [
+          229,
+          229,
+          229
+        ],
+        "difference": 0
+      }
+    ]
+  }
+]

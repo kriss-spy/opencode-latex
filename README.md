@@ -26,7 +26,7 @@ Use this package for MathJax image rendering, including nested expressions and d
 *Larger matrices and derivations remain crisp and readable.*
 
 > [!NOTE]
-> Kitty preserves PNG transparency. SIXEL uses OpenTUI's native transparency handling, which cannot reproduce Kitty's alpha compositing exactly.
+> Kitty preserves PNG transparency. SIXEL images are composited over the enclosing block background, including their cell padding. Cached SIXEL images update when that background changes.
 
 ## Requirements
 
@@ -36,30 +36,30 @@ Use this package for MathJax image rendering, including nested expressions and d
 
 ## Install
 
-This is the 0.3.0-beta.2 prerelease for OpenCode 2.4.x. Windows confirmation for [issue #8](https://github.com/kriss-spy/opencode-latex/issues/8) is pending.
+Version 0.3.0 is distributed through the [GitHub release](https://github.com/kriss-spy/opencode-latex/releases/tag/v0.3.0). npm publication is pending; npm `latest` is still 0.2.0.
 
-This prerelease is distributed through [GitHub](https://github.com/kriss-spy/opencode-latex/releases/tag/v0.3.0-beta.2); it is not available from npm.
-
-1. Download and extract `opencode-latex-0.3.0-beta.2.tgz` from the prerelease.
-2. In the extracted `package` directory, run `npm install`.
-3. Replace the existing LaTeX entry in `opencode.jsonc` with the absolute path to that directory. Preserve other plugins and remove duplicate LaTeX entries.
+1. Download and extract `opencode-latex-0.3.0.tgz` from the release.
+2. Run `npm install` in the extracted `package` directory.
+3. Replace the existing LaTeX entry in `opencode.jsonc` with that directory's absolute path.
 
 For example, on Windows:
 
 ```jsonc
 {
   "$schema": "https://opencode.ai/config.json",
-  "plugins": ["C:/Users/YOUR_NAME/opencode-latex-beta/package"]
+  "plugins": ["C:/Users/YOUR_NAME/opencode-latex/package"]
 }
 ```
 
-Use your actual extraction path. Forward slashes avoid JSON backslash escaping.
+Use your actual extraction path. Forward slashes avoid JSON backslash escaping. Preserve other plugins and remove duplicate LaTeX entries.
+
+Core 0.9.9 declares Node.js >=26.4.0. Use that version or newer for a local npm install. Node 24 can emit an `EBADENGINE` warning. The Windows reporter tested beta.2 with Node 24 successfully; OpenCode uses its bundled runtime to render formulas.
 
 The package's `./tui` companion loads automatically. Restart OpenCode after installing or updating the package.
 
-Version 0.3.0-beta.2 requires OpenCode 2.4.0+ and Core 0.9.4+. Core 0.7.x and 0.8.x are not supported.
+Version 0.3.0 requires OpenCode 2.4.0+ and Core 0.9.4+. Core 0.7.x and 0.8.x are not supported.
 
-Exact pins such as `opencode-latex@0.2.0` are not auto-updated by OpenCode 2.4.0's version-range plugin updater. Replace the pinned entry with the extracted package path to test this prerelease. Remove duplicate entries before restarting OpenCode.
+Exact pins such as `opencode-latex@0.2.0` are not auto-updated by OpenCode 2.4.0's version-range plugin updater. Replace the pinned entry with the extracted package path for this release. Remove duplicate entries before restarting OpenCode.
 
 The server ID is `io.github.kriss-spy.opencode-latex`. The TUI ID is `io.github.kriss-spy.opencode-latex.tui`. Package configuration paths stay the same. If you use ID-based enable/disable selectors, update the old `opencode.latex.tui` selector to the new TUI ID. `opencode.latex` now refers only to OpenCode's built-in renderer.
 
@@ -141,21 +141,21 @@ Options are optional:
 
 `Markdown code-block renderer already registered: latex` can indicate duplicate registration or a conflict with a host's built-in renderer. Renaming a plugin alone cannot fix a host that rejects all duplicate language registrations.
 
-Use 0.3.0-beta.2 with OpenCode 2.4.0+. The 2.4.2 registry keeps each plugin's contributions separate and [selects the last registered handler](https://github.com/anomalyco/opencode/blob/v2.4.2/packages/tui/src/plugin/markdown.ts). Remove older local copies and duplicate config entries. Check both `~/.config/opencode/plugins/` and project `.opencode/plugins/` directories. Do not disable the built-in renderer on a supported host.
+Use 0.3.0 with OpenCode 2.4.0+. The 2.4.2 registry keeps each plugin's contributions separate and [selects the last registered handler](https://github.com/anomalyco/opencode/blob/v2.4.2/packages/tui/src/plugin/markdown.ts). Remove older local copies and duplicate config entries. Check both `~/.config/opencode/plugins/` and project `.opencode/plugins/` directories. Do not disable the built-in renderer on a supported host.
 
 ### OpenTUI environment-variable conflict
 
-If loading fails with `OPENTUI_FORCE_UNICODE` already registered with different configuration, update to 0.3.0-beta.2 on OpenCode 2.4.0+ and restart OpenCode. This release uses Core 0.9.x and the host's shared runtime instead of the old Core dependency cap. Existing Git forks and cached 0.1.x installations must also be updated; changing their version label does not replace old dependencies.
+If loading fails with `OPENTUI_FORCE_UNICODE` already registered with different configuration, update to 0.3.0 on OpenCode 2.4.0+ and restart OpenCode. This release uses Core 0.9.x and the host's shared runtime instead of the old Core dependency cap. Existing Git forks and cached 0.1.x installations must also be updated; changing their version label does not replace old dependencies.
 
 ### Raw red LaTeX
 
-On OpenCode 2.4.x, versions 0.2.0 and 0.2.1 can silently show raw source because they target an older OpenTUI API. The 0.3.0-beta.2 prerelease updates the renderer API for this host. Windows confirmation is pending.
+On OpenCode 2.4.x, versions 0.2.0 and 0.2.1 can silently show raw source because they target an older OpenTUI API. Version 0.3.0 includes the renderer API migration. The beta.2 candidate resolved this failure on the reporter's Windows 11 / OpenCode 2.4.2 setup.
 
 The fallback source renderer also appears when a formula is invalid or graphical rendering fails. Each TeX command should use one backslash; only aligned or matrix row breaks use two.
 
 ### Dark rectangles behind SIXEL formulas
 
-[Issue #7](https://github.com/kriss-spy/opencode-latex/issues/7) remains reproducible in Obsidian when terminal and formula-block backgrounds differ. This prerelease does not fix that mismatch.
+Version 0.3.0 composites SIXEL formulas over their enclosing block background. Upgrade older installations if formulas show dark rectangles against a different block color.
 
 ### Graphical output is unavailable
 
@@ -169,7 +169,15 @@ bun run check
 npm pack --dry-run
 ```
 
-The narrow `opentui-math` transport fork is in `src/opentui-math.ts`. It keeps upstream MathJax rasterization and Unicode fallback while routing graphical placement, cleanup, terminal zoom, and SIXEL encoding through the host OpenTUI runtime. Core 0.9.x records native paint commands, so the plugin no longer reads raw frame-buffer backgrounds or calls native image-library internals.
+The narrow `opentui-math` transport adapter is in `src/opentui-math.ts`. It keeps upstream MathJax rasterization and Unicode fallback while routing graphical placement, cleanup, terminal zoom, and SIXEL encoding through the host OpenTUI runtime. Core 0.9.x records native paint commands, so the plugin no longer reads raw frame-buffer backgrounds or calls native image-library internals.
+
+## Compatibility and verification
+
+Version 0.3.0 supports OpenCode 2.4.0+ with Core >=0.9.4 <0.10.0. Automated typecheck and behavior tests pass on Core 0.9.4 / SDK 2.4.0 and Core 0.9.9 / SDK 2.4.2.
+
+Older OpenCode 2.2/2.3 hosts use incompatible Markdown hooks and native image APIs. Supporting them would require a separate adapter and test matrix. Widening the peer range alone cannot make this build compatible. The historical 0.2.1 source targets OpenCode 2.2.2 / Core 0.7; it does not establish support for Core 0.8.
+
+The reporter confirmed beta.2's raw-source fix on Windows 11 / OpenCode 2.4.2. The new SIXEL background and cells parser fixes were verified on Linux. The SIXEL check replays native output into isolated Obsidian and compares final screenshot pixels. It is not a complete OpenCode session test. See [release verification](https://github.com/kriss-spy/opencode-latex/blob/v0.3.0/docs/verification/0.3.0.md).
 
 ## License
 
