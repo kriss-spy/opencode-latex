@@ -1,7 +1,7 @@
 import {
   BoxRenderable,
   ScrollBoxRenderable,
-  ImageRenderable,
+  resolveImageRenderProtocol,
   NativeImage,
   RGBA,
   parseColor,
@@ -13,7 +13,8 @@ import {
 import { MeasureMode, type MeasureFunction } from "@opentui/core/yoga"
 import { type LatexRenderableOptions } from "opentui-math"
 import { CellLatexRenderable as LatexRenderable } from "./cell-latex.js"
-import { renderLatexToPng, type RenderedMathImage } from "opentui-math/graphics"
+import type { RenderedMathImage } from "opentui-math/graphics"
+import { renderLatexToPng } from "./graphics.js"
 
 export type GraphicsMode = "auto" | "kitty" | "cells"
 
@@ -24,7 +25,7 @@ export interface GraphicalLatexRenderableOptions extends LatexRenderableOptions 
   maxRasterWidth?: number
   maxRasterHeight?: number
   maxRasterPixels?: number
-  graphicsForegroundColor?: string
+  graphicsForegroundColor?: string | (() => string)
   graphicsBackgroundColor?: ColorInput | (() => ColorInput)
 }
 
@@ -62,14 +63,14 @@ export class GraphicalLatexRenderable extends LatexRenderable {
     GraphicalLatexRenderableOptions,
     "maxRasterWidth" | "maxRasterHeight" | "maxRasterPixels"
   >
-  private readonly graphicsImage: ImageRenderable
   private graphicsColorFollowsForeground: boolean
+  private readonly graphicsColorProvider: (() => string) | undefined
   private graphicsColor: string
   private image: RenderedMathImage | undefined
   private runtimeImage: NativeImage | undefined
-  private sixelRuntimeImage: NativeImage | undefined
-  private sixelSizeKey: string | undefined
-  private sixelBackgroundKey: string | undefined
+  private mattedRuntimeImage: NativeImage | undefined
+  private matteSizeKey: string | undefined
+  private matteBackgroundKey: string | undefined
   private readonly graphicsBackground: ColorInput | (() => ColorInput) | undefined
   private imageColumns = 0
   private imageRows = 0
@@ -100,11 +101,9 @@ export class GraphicalLatexRenderable extends LatexRenderable {
       ...(options.maxRasterPixels !== undefined ? { maxRasterPixels: options.maxRasterPixels } : {}),
     }
     this.graphicsColorFollowsForeground = options.graphicsForegroundColor === undefined
-    this.graphicsColor = options.graphicsForegroundColor ?? colorToCss(super.foregroundColor)
-    this.graphicsImage = new ImageRenderable(ctx, {
-      fit: "fit",
-      protocol: this.requestedImageProtocol(),
-    })
+    this.graphicsColorProvider = typeof options.graphicsForegroundColor === "function" ? options.graphicsForegroundColor : undefined
+    this.graphicsColor = this.graphicsColorProvider?.()
+      ?? (typeof options.graphicsForegroundColor === "string" ? options.graphicsForegroundColor : colorToCss(super.foregroundColor))
     this.setupGraphicsMeasureFunction()
     this.graphicsContext.on("capabilities", this.handleCapabilities)
     this.graphicsContext.on("frame", this.handleFrame)
@@ -170,7 +169,11 @@ export class GraphicalLatexRenderable extends LatexRenderable {
   }
 
   public get effectiveGraphicsProtocol(): Exclude<ImageRenderProtocol, "auto"> {
-    return this.graphicsImage.effectiveProtocol
+    const resolution = this.graphicsContext.resolution
+    const hasResolution = (this.graphicsContext.terminalWidth ?? 0) > 0
+      && (this.graphicsContext.terminalHeight ?? 0) > 0
+      && Boolean(resolution && resolution.width > 0 && resolution.height > 0)
+    return resolveImageRenderProtocol(this.requestedImageProtocol(), this.graphicsContext.capabilities, hasResolution)
   }
 
   public async whenGraphicsReady(): Promise<boolean> {
@@ -230,14 +233,12 @@ export class GraphicalLatexRenderable extends LatexRenderable {
     const x = originX + Math.floor((this.width - columns) / 2)
     const y = originY + Math.floor((this.height - rows) / 2)
     const protocol = this.requestedImageProtocol()
-    const prepared = this.effectiveGraphicsProtocol === "sixel"
-      ? this.ensureSixelRuntimeImage(
-          pixelWidth,
-          pixelHeight,
-          Math.max(1, Math.round(columns * cellWidth)),
-          Math.max(1, Math.round(rows * cellHeight)),
-        )
-      : prepareRuntimeImage(this.ensureRuntimeImage(), pixelWidth, pixelHeight)
+    const prepared = this.ensureMattedRuntimeImage(
+      pixelWidth,
+      pixelHeight,
+      Math.max(1, Math.round(columns * cellWidth)),
+      Math.max(1, Math.round(rows * cellHeight)),
+    )
     if (!prepared) return
 
     buffer.drawImage(
@@ -261,12 +262,10 @@ export class GraphicalLatexRenderable extends LatexRenderable {
     this.graphicsContext.off("frame", this.handleFrame)
     this.graphicsContext.off("resize", this.handleResize)
     this.disposeRuntimeImage()
-    if (!this.graphicsImage.isDestroyed) this.graphicsImage.destroy()
     super.destroySelf()
   }
 
   private readonly handleCapabilities = (): void => {
-    this.graphicsImage.protocol = this.requestedImageProtocol()
     this.scheduleRaster()
     this.updateImageCellSize()
     this.invalidateIntrinsicSize()
@@ -274,7 +273,12 @@ export class GraphicalLatexRenderable extends LatexRenderable {
   }
 
   private readonly handleFrame = (): void => {
-    if (this.sixelRuntimeImage && this.sixelBackgroundKey !== this.resolveGraphicsBackground().toInts().join(":")) {
+    const color = this.graphicsColorProvider?.()
+    if (color !== undefined && color !== this.graphicsColor) {
+      super.foregroundColor = color
+      this.graphicsForegroundColor = color
+    }
+    if (this.mattedRuntimeImage && this.matteBackgroundKey !== this.resolveGraphicsBackground().toInts().join(":")) {
       this.requestRender()
     }
     if (
@@ -318,7 +322,6 @@ export class GraphicalLatexRenderable extends LatexRenderable {
         this.disposeRuntimeImage()
         this.image = image
         this.updateImageCellSize()
-        this.graphicsImage.protocol = this.requestedImageProtocol()
         this.invalidateIntrinsicSize()
         this.requestRender()
       })
@@ -349,7 +352,7 @@ export class GraphicalLatexRenderable extends LatexRenderable {
   private canUseGraphics(): boolean {
     if (this.graphicsMode === "cells") return false
     if (this.graphicsMode === "kitty") return true
-    return this.graphicsImage.effectiveProtocol !== "blocks"
+    return this.effectiveGraphicsProtocol !== "blocks"
   }
 
   private requestedImageProtocol(): ImageRenderProtocol {
@@ -388,7 +391,7 @@ export class GraphicalLatexRenderable extends LatexRenderable {
     }
   }
 
-  private ensureSixelRuntimeImage(
+  private ensureMattedRuntimeImage(
     contentPixelWidth: number,
     contentPixelHeight: number,
     cellPixelWidth: number,
@@ -401,10 +404,10 @@ export class GraphicalLatexRenderable extends LatexRenderable {
     const background = this.resolveGraphicsBackground().toInts()
     const backgroundKey = background.join(":")
     const sizeKey = `${canvasWidth}:${canvasHeight}:${backgroundKey}`
-    if (!this.sixelRuntimeImage || this.sixelSizeKey !== sizeKey) {
-      this.disposeSixelRuntimeImage()
-      // Transparent SIXEL pixels expose the terminal default, not the painted
-      // block below. Flatten both the formula and its cell padding explicitly.
+    if (!this.mattedRuntimeImage || this.matteSizeKey !== sizeKey) {
+      this.disposeMattedRuntimeImage()
+      // Transparent pixels can expose the terminal default in SIXEL and Kitty
+      // (including Ghostty). Flatten the formula and cell padding over the UI.
       const pixel = NativeImage.fromRgba(new Uint8Array(background), 1, 1, undefined, {
         owner: this.graphicsContext.nativeScene.resourceContext,
       })
@@ -413,16 +416,16 @@ export class GraphicalLatexRenderable extends LatexRenderable {
       try {
         canvas = pixel.resize({ width: canvasWidth, height: canvasHeight })
         padded = source.extend({ right: canvasWidth - source.width, bottom: canvasHeight - source.height })
-        this.sixelRuntimeImage = canvas.composite(padded)
+        this.mattedRuntimeImage = canvas.composite(padded)
       } finally {
         pixel.dispose()
         canvas?.dispose()
         padded?.dispose()
       }
-      this.sixelSizeKey = sizeKey
-      this.sixelBackgroundKey = backgroundKey
+      this.matteSizeKey = sizeKey
+      this.matteBackgroundKey = backgroundKey
     }
-    return prepareRuntimeImage(this.sixelRuntimeImage, cellPixelWidth, cellPixelHeight)
+    return prepareRuntimeImage(this.mattedRuntimeImage, cellPixelWidth, cellPixelHeight)
   }
 
   private resolveGraphicsBackground(): RGBA {
@@ -453,16 +456,16 @@ export class GraphicalLatexRenderable extends LatexRenderable {
   }
 
   private disposeRuntimeImage(): void {
-    this.disposeSixelRuntimeImage()
+    this.disposeMattedRuntimeImage()
     this.runtimeImage?.dispose()
     this.runtimeImage = undefined
   }
 
-  private disposeSixelRuntimeImage(): void {
-    this.sixelRuntimeImage?.dispose()
-    this.sixelRuntimeImage = undefined
-    this.sixelSizeKey = undefined
-    this.sixelBackgroundKey = undefined
+  private disposeMattedRuntimeImage(): void {
+    this.mattedRuntimeImage?.dispose()
+    this.mattedRuntimeImage = undefined
+    this.matteSizeKey = undefined
+    this.matteBackgroundKey = undefined
   }
 }
 

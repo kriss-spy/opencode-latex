@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test"
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { BoxRenderable, NativeImage, MarkdownRenderable, RGBA, SyntaxStyle, TextRenderable, createMarkdownCodeBlockRenderer, type MarkdownCodeBlockRenderer } from "@opentui/core"
 import { createTestRenderer, setRendererCapabilities } from "@opentui/core/testing"
 import plugin, { normalizeLatexSource } from "../src/tui.js"
@@ -36,11 +39,12 @@ async function setupPlugin(
   const settings = { graphicsMode: initialRenderMode }
   const toasts: Array<{ message: string }> = []
   const unregister = () => {}
+  const theme = { mode: "dark" as "dark" | "light", background: "#242424" }
   const pluginCleanup = plugin.setup({
     renderer: setup.renderer,
     options,
-    themeMode: "dark",
-    theme: { background: { base: RGBA.fromHex("#242424") } },
+    get themeMode() { return theme.mode },
+    get theme() { return { background: { base: RGBA.fromHex(theme.background) } } },
     markdown: {
       registerCodeBlockRenderer(nextLanguage: string, renderer: MarkdownCodeBlockRenderer) {
         language = nextLanguage
@@ -74,6 +78,7 @@ async function setupPlugin(
   } as never)
 
   return {
+    theme,
     command,
     language,
     pluginCleanup,
@@ -90,6 +95,39 @@ async function setupPlugin(
 }
 
 describe("TUI renderer registration", () => {
+  test("uses the current theme when a session opens and updates existing formulas", async () => {
+    const registered = await setupPlugin({}, { kitty_graphics: true })
+    registered.theme.mode = "light"
+    registered.theme.background = "#ffffff"
+    const formula = registered.renderCodeBlock!({ text: "x" } as never, { defaultRender: () => null } as never) as GraphicalLatexRenderable
+    registered.setup.renderer.root.add(formula)
+    expect(await formula.whenGraphicsReady()).toBe(true)
+    expect(formula.graphicsForegroundColor).toBe("#24292f")
+    registered.theme.mode = "dark"
+    registered.theme.background = "#242424"
+    await registered.setup.renderOnce()
+    await formula.whenGraphicsReady()
+    expect(formula.graphicsForegroundColor).toBe("#d4d4d4")
+  })
+
+  test("isolates graphics from an incompatible host MathJax global", () => {
+    const directory = mkdtempSync(join(tmpdir(), "latex-mathjax-"))
+    cleanups.push(() => rmSync(directory, { recursive: true, force: true }))
+    const filename = join(directory, "host.ts")
+    writeFileSync(filename, `
+      Object.defineProperty(globalThis, "MathJax", {
+        get() { throw new Error("Host MathJax global accessed") }, configurable: true,
+      });
+      await import(${JSON.stringify(new URL("../src/tui.ts", import.meta.url).href)});
+      const { renderLatexToPng } = await import(${JSON.stringify(new URL("../src/graphics.ts", import.meta.url).href)});
+      const images = await Promise.all(Array.from({length: 7}, () => renderLatexToPng("x^2", {pixelRatio: 2})));
+      if (!images.every(image => image.width > 0 && image.png.length > 0)) throw new Error("Missing image");
+    `)
+    const result = Bun.spawnSync([process.execPath, filename], { timeout: 5_000 })
+    expect(result.stderr.toString()).toBe("")
+    expect(result.exitCode).toBe(0)
+  })
+
   test("renders aligned continuation rows in cells mode without changing the source", async () => {
     const registered = await setupPlugin({ graphicsMode: "cells" })
     const source = String.raw`\begin{aligned}
@@ -171,7 +209,10 @@ x &= a + b \\
   })
 
   test("imports with the newer host's Unicode registry metadata", () => {
-    const result = Bun.spawnSync([process.execPath, "--eval", `
+    const directory = mkdtempSync(join(tmpdir(), "latex-import-"))
+    cleanups.push(() => rmSync(directory, { recursive: true, force: true }))
+    const filename = join(directory, "import.ts")
+    writeFileSync(filename, `
       globalThis[Symbol.for("@opentui/core/singleton")] = {
         "env-registry": { OPENTUI_FORCE_UNICODE: {
           name: "OPENTUI_FORCE_UNICODE",
@@ -180,7 +221,8 @@ x &= a + b \\
         } },
       };
       await import(${JSON.stringify(new URL("../src/tui.ts", import.meta.url).href)});
-    `])
+    `)
+    const result = Bun.spawnSync([process.execPath, filename])
     expect(result.stderr.toString()).toBe("")
     expect(result.exitCode).toBe(0)
   })
@@ -327,11 +369,11 @@ x &= a + b \\
     expect(() => first.image.raw()).toThrow()
   })
 
-  test("keeps transparent source pixels for Kitty graphics", async () => {
+  test("paints the enclosing background behind Kitty graphics", async () => {
     const setup = await createTestRenderer({ width: 40, height: 10 })
     cleanups.push(() => setup.renderer.destroy())
     setRendererCapabilities(setup.renderer, { kitty_graphics: true })
-    const renderable = new GraphicalLatexRenderable(setup.renderer, { content: "x" })
+    const renderable = new GraphicalLatexRenderable(setup.renderer, { content: "x", graphicsBackgroundColor: "#ffffff" })
     setup.renderer.root.add(renderable)
     expect(await renderable.whenGraphicsReady()).toBe(true)
     await setup.renderOnce()
@@ -339,7 +381,8 @@ x &= a + b \\
     ;(renderable as unknown as { renderGraphics(buffer: unknown): void }).renderGraphics({
       drawImage(image: NativeImage) { pixels = image.raw().data; return true },
     })
-    expect(pixels!.some((value, index) => index % 4 === 3 && value === 0)).toBe(true)
+    expect(Array.from(pixels!.slice(-4))).toEqual([255, 255, 255, 255])
+    expect(pixels!.some((value, index) => index % 4 === 3 && value !== 255)).toBe(false)
     renderable.destroy()
   })
 

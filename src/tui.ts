@@ -69,7 +69,7 @@ export function normalizeLatexSource(source: string): string {
 export default Plugin.define({
   id: "io.github.kriss-spy.opencode-latex.tui",
   setup(context) {
-    const color = typeof context.options.color === "string"
+    const color = () => typeof context.options.color === "string"
       ? context.options.color
       : context.themeMode === "light" ? "#24292f" : "#d4d4d4"
     const fontSize = positiveNumber(context.options.fontSize, 20)
@@ -119,7 +119,7 @@ export default Plugin.define({
           content: normalizeLatexSource(block.text),
           displayMode: true,
           fallback: "source",
-          foregroundColor: color,
+          foregroundColor: color(),
           graphicsForegroundColor: color,
           graphicsBackgroundColor: () => context.theme.background.base,
           graphicsMode: effectiveMode(),

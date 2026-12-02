@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here.
 
+## 0.3.1 - 2026-12-02
+
+- Fixes dark Kitty formula rectangles in Ghostty by compositing formula pixels and cell padding over the enclosing UI background.
+- Resolves foreground colors from the current theme and refreshes existing formulas when the theme changes.
+- Removes the image-renderable helper used for protocol detection. Mixed host and package Core exports could allocate colliding native node numbers and stop session rendering.
+- Initializes MathJax in a worker on the first graphical formula. Import failures no longer block plugin loading; worker errors and a 15-second timeout use the existing cell fallback.
+- Passes typecheck and 44 tests with Core 0.9.4 / SDK 2.4.0, Core 0.9.9 / SDK 2.4.2, and Core 0.9.12 / SDK 2.4.3. Bun 1.3.14 also passes. Full Linux Ghostty session checks use OpenCode 2.4.1.
+- Known unresolved issues: formulas can remain blurry in obsidian-opencode, and light lines can appear along their bottom/right edges in dark mode. The blur diagnosis points to CSS-pixel canvas sizing, but the exact edge-artifact cause is unverified. This release does not fix either issue and makes no Obsidian host changes.
+
 ## 0.3.0 - 2026-11-29
 
 - Fixes SIXEL formula backgrounds and padding by compositing over enclosing block fills, including scroll container backgrounds. Refreshes cached images when the background changes (#7). Kitty keeps transparent pixels.
