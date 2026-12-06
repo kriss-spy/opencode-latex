@@ -53,9 +53,9 @@ Alternatively, replace the existing LaTeX entry in `opencode.jsonc`:
 
 Preserve your other plugins and remove duplicate LaTeX entries.
 
-The [GitHub release](https://github.com/kriss-spy/opencode-latex/releases/tag/v0.3.1) also includes a package tarball. For a local install, extract it, run `npm install` in its `package` directory, and configure that directory's absolute path. Use forward slashes in Windows JSON paths.
+The [GitHub release](https://github.com/kriss-spy/opencode-latex/releases/tag/v0.3.1) also includes a package tarball. For a local install, extract it, run `npm install --omit=dev --omit=peer` in its `package` directory, and configure that directory's absolute path. Use forward slashes in Windows JSON paths.
 
-Core 0.9.9 declares Node.js >=26.4.0. Use that version or newer for a local npm install. Node 24 can emit an `EBADENGINE` warning. The Windows reporter tested beta.2 with Node 24 successfully; OpenCode uses its bundled runtime to render formulas.
+Passing `--omit=dev --omit=peer` installs only runtime dependencies (`opentui-math`) and avoids npm pulling large transitive peer trees or emitting `EBADENGINE` warnings for `@opentui/core` (which declares Node.js >=26.4.0). OpenCode supplies `@opencode/plugin` and `@opentui/core` from its bundled runtime.
 
 The package's `./tui` companion loads automatically. Restart OpenCode after installing or updating the package.
 
@@ -114,9 +114,10 @@ Choose automatic graphics detection, forced Kitty graphics, or portable Unicode 
 
 ## Options
 
-Options are optional:
+Options are optional. Configure them in OpenCode's **TUI config (`cli.json`)**, such as `~/.config/opencode/cli.json` (not `opencode.jsonc`). OpenCode's TUI auto-loads the `./tui` companion from `opencode.jsonc` without forwarding `options`, so options placed only in `opencode.jsonc` are ignored by the renderer:
 
 ```jsonc
+// ~/.config/opencode/cli.json
 {
   "plugins": [
     {
@@ -132,10 +133,12 @@ Options are optional:
 }
 ```
 
+Keep `"opencode-latex@0.3.1"` (or your local path) in `opencode.jsonc` as well so the server instruction plugin stays active.
+
 - `color` sets the equation foreground. Its default follows OpenCode's light or dark theme.
 - `graphicsMode` selects `"auto"`, forced `"kitty"`, or portable `"cells"` rendering. The default is `"auto"`; a saved command-palette selection overrides it until **Use configured default** is selected.
 - `fontSize` sets the graphical MathJax font size. The default is `20`.
-- `pixelRatio` increases raster sharpness without changing the intended cell footprint. The default is `2`.
+- `pixelRatio` increases raster sharpness without changing the intended cell footprint. The default is `2` (typical values are `1`–`4`; very high values can hit raster size limits or slow rendering).
 
 ## Troubleshooting
 
