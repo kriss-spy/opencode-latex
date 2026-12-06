@@ -1,4 +1,10 @@
 import { Plugin } from "@opencode/plugin/tui"
+import {
+  createClipboard,
+  createHostClipboard,
+  createRendererClipboardAdapter,
+  type ClipboardService,
+} from "@opentui/core"
 import { GraphicalLatexRenderable } from "./opentui-math.js"
 
 const LANGUAGE = "latex"
@@ -80,6 +86,59 @@ export default Plugin.define({
     })
     const effectiveMode = (): GraphicsMode =>
       savedGraphicsMode(settings.graphicsMode) ?? configuredMode
+    let clipboard: ClipboardService | undefined
+    let clipboardDisposed = false
+    let destroyListenerBound = false
+
+    const disposeClipboard = () => {
+      clipboardDisposed = true
+      const current = clipboard
+      clipboard = undefined
+      if (current) void current.dispose().catch(() => {})
+    }
+
+    const copyLatex = async (source: string): Promise<void> => {
+      if (!source || context.renderer.isDestroyed || clipboardDisposed) return
+      const terminal = createRendererClipboardAdapter(context.renderer)
+      let copied = false
+      try {
+        if (terminal.remote) {
+          copied = terminal.writeText(source, "clipboard").status === "attempted"
+        } else {
+          if (!clipboard) {
+            if (!destroyListenerBound) {
+              destroyListenerBound = true
+              context.renderer.once("destroy", disposeClipboard)
+            }
+            clipboard = createClipboard({
+              host: createHostClipboard(),
+              terminal,
+            })
+          }
+          const result = await clipboard.writeText(source, { destination: "best-available" })
+          copied = result.host.status === "written" || result.terminal.status === "attempted"
+        }
+      } catch {
+        try {
+          copied = !terminal.remote && terminal.writeText(source, "clipboard").status === "attempted"
+        } catch {
+          copied = false
+        }
+      }
+      if (context.renderer.isDestroyed) return
+      if (copied) {
+        context.ui.toast.show({
+          message: "Copied LaTeX source to clipboard",
+          variant: "success",
+          duration: 2000,
+        })
+      } else {
+        context.ui.toast.show({
+          message: "Failed to copy LaTeX source",
+          variant: "error",
+        })
+      }
+    }
 
     context.keymap.layer(() => ({
       mode: "global",
@@ -125,6 +184,7 @@ export default Plugin.define({
           graphicsMode: effectiveMode(),
           fontSize,
           pixelRatio,
+          onCopy: copyLatex,
         })
         return renderable
       } catch {
