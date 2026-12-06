@@ -110,7 +110,7 @@ Open the command palette with `Ctrl+P` and select **LaTeX: Set default render mo
 /latex-render-mode
 ```
 
-Choose automatic graphics detection, forced Kitty graphics, or portable Unicode cells. The selection is saved across TUI restarts and applies whenever formulas are rendered. Choose **Use configured default** to return to the `graphicsMode` value from plugin configuration.
+Choose automatic graphics detection, forced Kitty graphics, forced SIXEL graphics, or portable Unicode cells. The selection is saved across TUI restarts and applies whenever formulas are rendered. Choose **Use configured default** to return to the `graphicsMode` value from plugin configuration.
 
 ## Options
 
@@ -136,7 +136,7 @@ Options are optional. Configure them in OpenCode's **TUI config (`cli.json`)**, 
 Keep `"opencode-latex@0.3.1"` (or your local path) in `opencode.jsonc` as well so the server instruction plugin stays active.
 
 - `color` sets the equation foreground. Its default follows OpenCode's light or dark theme.
-- `graphicsMode` selects `"auto"`, forced `"kitty"`, or portable `"cells"` rendering. The default is `"auto"`; a saved command-palette selection overrides it until **Use configured default** is selected.
+- `graphicsMode` selects `"auto"`, forced `"kitty"`, forced `"sixel"`, or portable `"cells"` rendering. The default is `"auto"`; a saved command-palette selection overrides it until **Use configured default** is selected.
 - `fontSize` sets the graphical MathJax font size. The default is `20`.
 - `pixelRatio` increases raster sharpness without changing the intended cell footprint. The default is `2` (typical values are `1`–`4`; very high values can hit raster size limits or slow rendering).
 

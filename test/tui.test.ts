@@ -16,7 +16,7 @@ afterEach(() => {
 async function setupPlugin(
   options: Record<string, unknown> = {},
   capabilities?: { kitty_graphics?: boolean; sixel?: boolean },
-  initialRenderMode: "auto" | "kitty" | "cells" | null = null,
+  initialRenderMode: "auto" | "kitty" | "sixel" | "cells" | null = null,
 ) {
   const setup = await createTestRenderer({ width: 40, height: 10 })
   cleanups.push(() => setup.renderer.destroy())
@@ -31,10 +31,10 @@ async function setupPlugin(
     slash?: { name: string }
     run: () => Promise<void>
   } | undefined
-  let selectedMode: "configured" | "auto" | "kitty" | "cells" | undefined
+  let selectedMode: "configured" | "auto" | "kitty" | "sixel" | "cells" | undefined
   let selectInput: {
-    current?: "configured" | "auto" | "kitty" | "cells"
-    options: Array<{ value: "configured" | "auto" | "kitty" | "cells" }>
+    current?: "configured" | "auto" | "kitty" | "sixel" | "cells"
+    options: Array<{ value: "configured" | "auto" | "kitty" | "sixel" | "cells" }>
   } | undefined
   const settings = { graphicsMode: initialRenderMode }
   const toasts: Array<{ message: string }> = []
@@ -282,6 +282,77 @@ x &= a + b \\
     await setup.renderOnce()
 
     expect(await renderable.whenGraphicsReady()).toBe(true)
+    expect(renderable.effectiveGraphicsProtocol).toBe("sixel")
+
+    renderable.destroy()
+  })
+
+  test("forces SIXEL graphics when both Kitty and SIXEL are advertised", async () => {
+    const registered = await setupPlugin(
+      { graphicsMode: "sixel" },
+      { kitty_graphics: true, sixel: true },
+    )
+    Object.defineProperty(registered.setup.renderer, "resolution", {
+      configurable: true,
+      value: { width: 400, height: 200 },
+    })
+
+    const renderable = registered.renderCodeBlock!(
+      { text: String.raw`\frac{1}{2}` } as never,
+      { defaultRender: () => null } as never,
+    ) as GraphicalLatexRenderable
+    registered.setup.renderer.root.add(renderable)
+
+    expect(await renderable.whenGraphicsReady()).toBe(true)
+    expect(renderable.effectiveGraphicsProtocol).toBe("sixel")
+    await registered.setup.renderOnce()
+    let drawnProtocol: string | undefined
+    ;(renderable as unknown as { renderGraphics(buffer: unknown): void }).renderGraphics({
+      drawImage(
+        _image: NativeImage,
+        _x: number,
+        _y: number,
+        _columns: number,
+        _rows: number,
+        _pixelWidth: number,
+        _pixelHeight: number,
+        _sourceX: number,
+        _sourceY: number,
+        _sourceWidth: number,
+        _sourceHeight: number,
+        protocol: string,
+      ) {
+        drawnProtocol = protocol
+        return true
+      },
+    })
+    expect(drawnProtocol).toBe("sixel")
+
+    renderable.destroy()
+  })
+
+  test("falls back to cells in forced SIXEL mode until pixel geometry arrives", async () => {
+    const setup = await createTestRenderer({ width: 40, height: 10 })
+    cleanups.push(() => setup.renderer.destroy())
+    setRendererCapabilities(setup.renderer, { kitty_graphics: true, sixel: true })
+    const renderable = new GraphicalLatexRenderable(setup.renderer, {
+      content: "x^2",
+      graphicsMode: "sixel",
+    })
+    setup.renderer.root.add(renderable)
+
+    expect(await renderable.whenGraphicsReady()).toBe(false)
+    expect(renderable.isUsingGraphics).toBe(false)
+    expect(renderable.effectiveGraphicsProtocol).toBe("blocks")
+
+    Object.defineProperty(setup.renderer, "resolution", {
+      configurable: true,
+      value: { width: 400, height: 200 },
+    })
+    await setup.renderOnce()
+
+    expect(await renderable.whenGraphicsReady()).toBe(true)
+    expect(renderable.isUsingGraphics).toBe(true)
     expect(renderable.effectiveGraphicsProtocol).toBe("sixel")
 
     renderable.destroy()
@@ -646,6 +717,7 @@ I^2 &= \left(\int_{-\infty}^{\infty} e^{-x^2} dx\right)^2 \\
       "configured",
       "auto",
       "kitty",
+      "sixel",
       "cells",
     ])
     expect(registered.settings.graphicsMode).toBe("cells")
@@ -685,6 +757,56 @@ I^2 &= \left(\int_{-\infty}^{\infty} e^{-x^2} dx\right)^2 \\
     expect(await next.whenGraphicsReady()).toBe(true)
     existing.destroy()
     next.destroy()
+  })
+
+  test("can persist and reset SIXEL render mode from the command palette", async () => {
+    const registered = await setupPlugin(
+      { graphicsMode: "auto" },
+      { kitty_graphics: true, sixel: true },
+    )
+    Object.defineProperty(registered.setup.renderer, "resolution", {
+      configurable: true,
+      value: { width: 400, height: 200 },
+    })
+
+    const initial = registered.renderCodeBlock!(
+      { text: "x^2" } as never,
+      { defaultRender: () => null } as never,
+    ) as GraphicalLatexRenderable
+    expect(await initial.whenGraphicsReady()).toBe(true)
+    expect(initial.effectiveGraphicsProtocol).toBe("kitty")
+
+    registered.selectMode("sixel")
+    await registered.command!.run()
+
+    expect(registered.selectInput()?.current).toBe("configured")
+    expect(registered.settings.graphicsMode).toBe("sixel")
+    expect(registered.toasts.at(-1)?.message).toContain("SIXEL graphics")
+
+    const forcedSixel = registered.renderCodeBlock!(
+      { text: "y^2" } as never,
+      { defaultRender: () => null } as never,
+    ) as GraphicalLatexRenderable
+    expect(await forcedSixel.whenGraphicsReady()).toBe(true)
+    expect(forcedSixel.effectiveGraphicsProtocol).toBe("sixel")
+
+    registered.selectMode("configured")
+    await registered.command!.run()
+
+    expect(registered.selectInput()?.current).toBe("sixel")
+    expect(registered.settings.graphicsMode).toBeNull()
+    expect(registered.toasts.at(-1)?.message).toContain("Automatic")
+
+    const restored = registered.renderCodeBlock!(
+      { text: "z^2" } as never,
+      { defaultRender: () => null } as never,
+    ) as GraphicalLatexRenderable
+    expect(await restored.whenGraphicsReady()).toBe(true)
+    expect(restored.effectiveGraphicsProtocol).toBe("kitty")
+
+    initial.destroy()
+    forcedSixel.destroy()
+    restored.destroy()
   })
 
   test("does not hide renderer registration failures", async () => {
