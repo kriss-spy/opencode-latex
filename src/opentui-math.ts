@@ -1,14 +1,18 @@
 import {
   BoxRenderable,
+  MouseButton,
   ScrollBoxRenderable,
+  convertGlobalToLocalSelection,
   resolveImageRenderProtocol,
   NativeImage,
   RGBA,
   parseColor,
   type ColorInput,
   type ImageRenderProtocol,
+  type MouseEvent,
   type OptimizedBuffer,
   type RenderContext,
+  type Selection,
 } from "@opentui/core"
 import { MeasureMode, type MeasureFunction } from "@opentui/core/yoga"
 import { type LatexRenderableOptions } from "opentui-math"
@@ -27,6 +31,8 @@ export interface GraphicalLatexRenderableOptions extends LatexRenderableOptions 
   maxRasterPixels?: number
   graphicsForegroundColor?: string | (() => string)
   graphicsBackgroundColor?: ColorInput | (() => ColorInput)
+  selectable?: boolean
+  onCopy?: (content: string) => void | Promise<void>
 }
 
 const DEFAULT_CELL_WIDTH = 8
@@ -78,10 +84,15 @@ export class GraphicalLatexRenderable extends LatexRenderable {
   private rasterizing = false
   private renderFailure: Error | undefined
   private pendingRaster: Promise<void> = Promise.resolve()
+  private selected = false
+  private pendingClick: { x: number; y: number } | undefined
+  private readonly onCopyHandler: ((content: string) => void | Promise<void>) | undefined
 
   constructor(ctx: RenderContext, options: GraphicalLatexRenderableOptions = {}) {
     super(ctx, options)
     this.graphicsContext = ctx
+    this.selectable = options.selectable ?? true
+    this.onCopyHandler = options.onCopy
     this.graphicsMode = options.graphicsMode ?? "auto"
     this.graphicsBackground = options.graphicsBackgroundColor
     this.fontSize = positiveNumber(options.fontSize, 20)
@@ -118,6 +129,10 @@ export class GraphicalLatexRenderable extends LatexRenderable {
   public override set content(value: string) {
     if (value === super.content) return
     super.content = value
+    if (!value) {
+      this.selected = false
+      this.pendingClick = undefined
+    }
     this.scheduleRaster()
   }
 
@@ -185,8 +200,101 @@ export class GraphicalLatexRenderable extends LatexRenderable {
     return false
   }
 
+  public override shouldStartSelection(x: number, y: number): boolean {
+    if (!this.selectable || this.isDestroyed || this.content.length === 0) return false
+    return this.containsPoint(x, y)
+  }
+
+  public override onSelectionChanged(selection: Selection | null): boolean {
+    if (!selection || !selection.isStart || selection.behavior !== "cell") {
+      this.pendingClick = undefined
+    }
+    const nextSelected = this.selectable && this.content.length > 0 && this.selectionIntersects(selection)
+    const changed = nextSelected !== this.selected
+    this.selected = nextSelected
+    if (changed && !this.isUsingGraphics) {
+      this.requestRender()
+    }
+    return this.hasSelection()
+  }
+
+  public override hasSelection(): boolean {
+    return this.selected && this.selectable && this.content.length > 0
+  }
+
+  public override getSelectedText(): string {
+    return this.hasSelection() ? this.content : ""
+  }
+
+  protected override onMouseEvent(event: MouseEvent): void {
+    if (this.isDestroyed) return
+
+    if (event.type === "drag" || event.type === "drag-end" || event.type === "out") {
+      this.pendingClick = undefined
+      return
+    }
+
+    if (event.type === "down") {
+      this.pendingClick = undefined
+      if (
+        event.defaultPrevented ||
+        event.button !== MouseButton.LEFT ||
+        event.modifiers.ctrl ||
+        event.modifiers.alt ||
+        event.modifiers.shift ||
+        event.target !== this ||
+        this.content.length === 0 ||
+        this.hasSelection() ||
+        !this.containsPoint(event.x, event.y)
+      ) {
+        return
+      }
+      this.pendingClick = { x: event.x, y: event.y }
+      return
+    }
+
+    if (event.type === "up") {
+      const press = this.pendingClick
+      this.pendingClick = undefined
+      if (
+        !press ||
+        event.defaultPrevented ||
+        event.button !== MouseButton.LEFT ||
+        event.modifiers.ctrl ||
+        event.modifiers.alt ||
+        event.modifiers.shift ||
+        event.x !== press.x ||
+        event.y !== press.y ||
+        this.content.length === 0 ||
+        this.hasSelection() ||
+        !this.containsPoint(event.x, event.y)
+      ) {
+        return
+      }
+      const selection = this.graphicsContext.getSelection()
+      if (selection) {
+        const isUnmovedStart =
+          selection.isStart &&
+          selection.selectedRenderables.length === 0 &&
+          selection.anchor.x === selection.focus.x &&
+          selection.anchor.y === selection.focus.y
+        if (!isUnmovedStart) return
+      }
+      if (!this.onCopyHandler) return
+      if (selection) {
+        this.graphicsContext.clearSelection()
+      }
+      this.invokeCopy(this.content)
+    }
+  }
+
   protected override renderSelf(buffer: OptimizedBuffer): void {
     if (!this.isUsingGraphics) {
+      if (this.hasSelection() && this.width > 0 && this.height > 0 && this.graphicsContext.selectionBg) {
+        const originX = this.buffered ? 0 : this.screenX
+        const originY = this.buffered ? 0 : this.screenY
+        buffer.fillRect(originX, originY, this.width, this.height, this.graphicsContext.selectionBg)
+      }
       super.renderSelf(buffer)
       return
     }
@@ -258,11 +366,62 @@ export class GraphicalLatexRenderable extends LatexRenderable {
   }
 
   protected override destroySelf(): void {
+    this.selected = false
+    this.pendingClick = undefined
     this.graphicsContext.off("capabilities", this.handleCapabilities)
     this.graphicsContext.off("frame", this.handleFrame)
     this.graphicsContext.off("resize", this.handleResize)
     this.disposeRuntimeImage()
     super.destroySelf()
+  }
+
+  private containsPoint(x: number, y: number): boolean {
+    if (this.width <= 0 || this.height <= 0) return false
+    const localX = x - Math.trunc(this.x)
+    const localY = y - Math.trunc(this.y)
+    return localX >= 0 && localX < this.width && localY >= 0 && localY < this.height
+  }
+
+  private selectionIntersects(selection: Selection | null): boolean {
+    if (!selection?.isActive || this.width <= 0 || this.height <= 0) return false
+    const local = convertGlobalToLocalSelection(selection, Math.trunc(this.x), Math.trunc(this.y))
+    if (!local?.isActive) return false
+
+    const anchorFirst =
+      local.anchorY < local.focusY ||
+      (local.anchorY === local.focusY && local.anchorX <= local.focusX)
+    const startX = anchorFirst ? local.anchorX : local.focusX
+    const startY = anchorFirst ? local.anchorY : local.focusY
+    const endX = anchorFirst ? local.focusX : local.anchorX
+    const endY = anchorFirst ? local.focusY : local.anchorY
+
+    if (endY < 0 || startY >= this.height) return false
+
+    if (startX === endX && startY === endY) {
+      if (local.behavior === "cell") return false
+      return startY >= 0 && startY < this.height && startX >= 0 && startX < this.width
+    }
+
+    if (startY === this.height - 1 && startX >= this.width) return false
+    if (endY === 0 && endX < 0) return false
+
+    if (startY === endY) {
+      return endX >= 0 && startX < this.width
+    }
+
+    return true
+  }
+
+  private invokeCopy(source: string): void {
+    if (!this.onCopyHandler) return
+    try {
+      const result = this.onCopyHandler(source)
+      if (result && typeof (result as PromiseLike<void>).then === "function") {
+        void Promise.resolve(result).catch(() => {})
+      }
+    } catch {
+      // Clipboard/toast callbacks should never break mouse event dispatch.
+    }
   }
 
   private readonly handleCapabilities = (): void => {

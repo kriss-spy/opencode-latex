@@ -15,7 +15,12 @@ afterEach(() => {
 
 async function setupPlugin(
   options: Record<string, unknown> = {},
-  capabilities?: { kitty_graphics?: boolean; sixel?: boolean },
+  capabilities?: {
+    kitty_graphics?: boolean
+    sixel?: boolean
+    remote?: boolean
+    osc52_support?: "unknown" | "supported" | "unsupported"
+  },
   initialRenderMode: "auto" | "kitty" | "sixel" | "cells" | null = null,
 ) {
   const setup = await createTestRenderer({ width: 40, height: 10 })
@@ -37,7 +42,7 @@ async function setupPlugin(
     options: Array<{ value: "configured" | "auto" | "kitty" | "sixel" | "cells" }>
   } | undefined
   const settings = { graphicsMode: initialRenderMode }
-  const toasts: Array<{ message: string }> = []
+  const toasts: Array<{ message: string; variant?: string; duration?: number }> = []
   const unregister = () => {}
   const theme = { mode: "dark" as "dark" | "light", background: "#242424" }
   const pluginCleanup = plugin.setup({
@@ -70,7 +75,7 @@ async function setupPlugin(
         },
       },
       toast: {
-        show(input: { message: string }) {
+        show(input: { message: string; variant?: string; duration?: number }) {
           toasts.push(input)
         },
       },
@@ -833,5 +838,245 @@ I^2 &= \left(\int_{-\infty}^{\infty} e^{-x^2} dx\right)^2 \\
         },
       },
     } as never)).toThrow("unexpected failure")
+  })
+
+  test("drag-selecting a formula in cells mode selects its raw LaTeX source", async () => {
+    const registered = await setupPlugin({ graphicsMode: "cells" })
+    const source = String.raw`\begin{aligned}
+x &= a + b \\
+&= c
+\end{aligned}`
+    const formula = registered.renderCodeBlock!(
+      { text: source } as never,
+      { defaultRender: () => null } as never,
+    ) as GraphicalLatexRenderable
+    registered.setup.renderer.root.add(formula)
+    await registered.setup.renderOnce()
+
+    expect(formula.isUsingGraphics).toBe(false)
+    expect(formula.width).toBeGreaterThan(1)
+    await registered.setup.mockMouse.drag(
+      formula.x,
+      formula.y,
+      formula.x + formula.width - 1,
+      formula.y + formula.height - 1,
+    )
+
+    expect(formula.hasSelection()).toBe(true)
+    expect(formula.getSelectedText()).toBe(source)
+    expect(registered.setup.renderer.getSelection()?.getSelectedText()).toBe(source)
+    expect(registered.toasts).toHaveLength(0)
+
+    registered.setup.renderer.clearSelection()
+    expect(formula.hasSelection()).toBe(false)
+    expect(formula.getSelectedText()).toBe("")
+  })
+
+  test("drag-selecting a formula in graphical mode selects raw LaTeX without corrupting graphics", async () => {
+    const registered = await setupPlugin({}, { kitty_graphics: true, remote: true })
+    const source = String.raw`\frac{1}{2}`
+    const formula = registered.renderCodeBlock!(
+      { text: source } as never,
+      { defaultRender: () => null } as never,
+    ) as GraphicalLatexRenderable
+    registered.setup.renderer.root.add(formula)
+    expect(await formula.whenGraphicsReady()).toBe(true)
+    await registered.setup.renderOnce()
+
+    let beforeImage: NativeImage | undefined
+    ;(formula as unknown as { renderGraphics(buffer: unknown): void }).renderGraphics({
+      drawImage(image: NativeImage) {
+        beforeImage = image
+        return true
+      },
+    })
+    const initialImage = beforeImage!
+    expect(initialImage).toBeInstanceOf(NativeImage)
+
+    await registered.setup.mockMouse.drag(
+      formula.x,
+      formula.y,
+      formula.x + formula.width - 1,
+      formula.y + formula.height - 1,
+    )
+
+    expect(formula.isUsingGraphics).toBe(true)
+    expect(formula.hasSelection()).toBe(true)
+    expect(formula.getSelectedText()).toBe(source)
+    expect(registered.setup.renderer.getSelection()?.getSelectedText()).toBe(source)
+    expect(registered.toasts).toHaveLength(0)
+
+    await registered.setup.renderOnce()
+    let afterImage: NativeImage | undefined
+    ;(formula as unknown as { renderGraphics(buffer: unknown): void }).renderGraphics({
+      drawImage(image: NativeImage) {
+        afterImage = image
+        return true
+      },
+    })
+    expect(afterImage).toBe(initialImage)
+  })
+
+  test("drag-selecting across surrounding Markdown prose and a formula includes raw LaTeX", async () => {
+    const registered = await setupPlugin({ graphicsMode: "cells" })
+    const source = String.raw`\frac{1}{2}`
+    let formula: GraphicalLatexRenderable | undefined
+    const markdown = new MarkdownRenderable(registered.setup.renderer, {
+      syntaxStyle: SyntaxStyle.fromStyles({}, registered.setup.renderer.nativeScene),
+      renderBlock: createMarkdownCodeBlockRenderer({
+        latex: (block, render) => {
+          const result = registered.renderCodeBlock!(block, render)
+          formula = result as GraphicalLatexRenderable
+          return result
+        },
+      }),
+      content: `Before formula\n\n\`\`\`latex\n${source}\n\`\`\`\n\nAfter formula`,
+    })
+    registered.setup.renderer.root.add(markdown)
+    await registered.setup.renderOnce()
+
+    const blocks = markdown.blocks
+    const before = blocks[0]!.renderable!
+    const after = blocks[2]!.renderable!
+    expect(formula).toBeInstanceOf(GraphicalLatexRenderable)
+
+    await registered.setup.mockMouse.drag(
+      before.x,
+      before.y,
+      after.x + after.width - 1,
+      after.y + after.height - 1,
+    )
+
+    expect(formula!.hasSelection()).toBe(true)
+    expect(formula!.getSelectedText()).toBe(source)
+    const selected = registered.setup.renderer.getSelection()?.getSelectedText() ?? ""
+    expect(selected).toContain("Before formula")
+    expect(selected).toContain(source)
+    expect(selected).toContain("After formula")
+    expect(registered.toasts).toHaveLength(0)
+  })
+
+  test("clicking a formula in cells mode copies raw LaTeX and shows a success toast", async () => {
+    const registered = await setupPlugin({ graphicsMode: "cells" })
+    const copied: string[] = []
+    Object.defineProperty(registered.setup.renderer, "copyToClipboardOSC52", {
+      configurable: true,
+      value: (text: string) => {
+        copied.push(text)
+        return true
+      },
+    })
+    const source = String.raw`\int_0^\infty e^{-x^2}\,dx`
+    const formula = registered.renderCodeBlock!(
+      { text: source } as never,
+      { defaultRender: () => null } as never,
+    ) as GraphicalLatexRenderable
+    registered.setup.renderer.root.add(formula)
+    await registered.setup.renderOnce()
+
+    await registered.setup.mockMouse.click(formula.x, formula.y)
+    await Promise.resolve()
+
+    expect(copied).toEqual([source])
+    expect(formula.hasSelection()).toBe(false)
+    expect(registered.setup.renderer.hasSelection).toBe(false)
+    expect(registered.toasts.at(-1)).toMatchObject({
+      message: "Copied LaTeX source to clipboard",
+      variant: "success",
+    })
+  })
+
+  test("clicking a formula in graphical mode copies raw LaTeX and shows a success toast", async () => {
+    const registered = await setupPlugin({}, { kitty_graphics: true, remote: true })
+    const copied: string[] = []
+    Object.defineProperty(registered.setup.renderer, "copyToClipboardOSC52", {
+      configurable: true,
+      value: (text: string) => {
+        copied.push(text)
+        return true
+      },
+    })
+    const source = String.raw`\sum_{n=1}^{\infty} \frac{1}{n^2} = \frac{\pi^2}{6}`
+    const formula = registered.renderCodeBlock!(
+      { text: source } as never,
+      { defaultRender: () => null } as never,
+    ) as GraphicalLatexRenderable
+    registered.setup.renderer.root.add(formula)
+    expect(await formula.whenGraphicsReady()).toBe(true)
+    await registered.setup.renderOnce()
+
+    await registered.setup.mockMouse.click(formula.x, formula.y)
+    await Promise.resolve()
+
+    expect(copied).toEqual([source])
+    expect(formula.hasSelection()).toBe(false)
+    expect(registered.toasts.at(-1)).toMatchObject({
+      message: "Copied LaTeX source to clipboard",
+      variant: "success",
+    })
+  })
+
+  test("dragging across a formula does not trigger click-to-copy", async () => {
+    const registered = await setupPlugin({ graphicsMode: "cells" })
+    const copied: string[] = []
+    Object.defineProperty(registered.setup.renderer, "copyToClipboardOSC52", {
+      configurable: true,
+      value: (text: string) => {
+        copied.push(text)
+        return true
+      },
+    })
+    const source = String.raw`\frac{-b \pm \sqrt{b^2 - 4ac}}{2a}`
+    const formula = registered.renderCodeBlock!(
+      { text: source } as never,
+      { defaultRender: () => null } as never,
+    ) as GraphicalLatexRenderable
+    registered.setup.renderer.root.add(formula)
+    await registered.setup.renderOnce()
+
+    await registered.setup.mockMouse.drag(
+      formula.x,
+      formula.y,
+      formula.x + formula.width - 1,
+      formula.y,
+    )
+    await Promise.resolve()
+
+    expect(copied).toEqual([])
+    expect(registered.toasts).toHaveLength(0)
+    expect(formula.hasSelection()).toBe(true)
+    expect(registered.setup.renderer.getSelection()?.getSelectedText()).toBe(source)
+
+    registered.setup.renderer.clearSelection()
+    await registered.setup.mockMouse.pressDown(formula.x, formula.y)
+    await registered.setup.mockMouse.moveTo(formula.x + 2, formula.y)
+    await registered.setup.mockMouse.moveTo(formula.x, formula.y)
+    await registered.setup.mockMouse.release(formula.x, formula.y)
+    await Promise.resolve()
+
+    expect(copied).toEqual([])
+    expect(registered.toasts).toHaveLength(0)
+  })
+
+  test("shows an error toast when copying LaTeX source fails", async () => {
+    const registered = await setupPlugin({ graphicsMode: "cells" })
+    Object.defineProperty(registered.setup.renderer, "copyToClipboardOSC52", {
+      configurable: true,
+      value: () => false,
+    })
+    const formula = registered.renderCodeBlock!(
+      { text: "x^2" } as never,
+      { defaultRender: () => null } as never,
+    ) as GraphicalLatexRenderable
+    registered.setup.renderer.root.add(formula)
+    await registered.setup.renderOnce()
+
+    await registered.setup.mockMouse.click(formula.x, formula.y)
+    await Promise.resolve()
+
+    expect(registered.toasts.at(-1)).toMatchObject({
+      message: "Failed to copy LaTeX source",
+      variant: "error",
+    })
   })
 })
