@@ -2,7 +2,7 @@ import { Plugin } from "@opencode/plugin/tui"
 import { GraphicalLatexRenderable } from "./opentui-math.js"
 
 const LANGUAGE = "latex"
-const GRAPHICS_MODES = ["auto", "kitty", "cells"] as const
+const GRAPHICS_MODES = ["auto", "kitty", "sixel", "cells"] as const
 type GraphicsMode = typeof GRAPHICS_MODES[number]
 type RenderModeChoice = GraphicsMode | "configured"
 
@@ -29,6 +29,11 @@ const RENDER_MODE_OPTIONS: ReadonlyArray<{
     title: "Kitty graphics",
     value: "kitty",
     description: "Force the Kitty graphics protocol",
+  },
+  {
+    title: "SIXEL graphics",
+    value: "sixel",
+    description: "Force SIXEL graphics",
   },
   {
     title: "Unicode cells",

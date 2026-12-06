@@ -16,7 +16,7 @@ import { CellLatexRenderable as LatexRenderable } from "./cell-latex.js"
 import type { RenderedMathImage } from "opentui-math/graphics"
 import { renderLatexToPng } from "./graphics.js"
 
-export type GraphicsMode = "auto" | "kitty" | "cells"
+export type GraphicsMode = "auto" | "kitty" | "sixel" | "cells"
 
 export interface GraphicalLatexRenderableOptions extends LatexRenderableOptions {
   graphicsMode?: GraphicsMode
@@ -356,7 +356,8 @@ export class GraphicalLatexRenderable extends LatexRenderable {
   }
 
   private requestedImageProtocol(): ImageRenderProtocol {
-    return this.graphicsMode === "kitty" ? "kitty" : "auto"
+    if (this.graphicsMode === "kitty" || this.graphicsMode === "sixel") return this.graphicsMode
+    return "auto"
   }
 
   private clearGraphics(): void {
