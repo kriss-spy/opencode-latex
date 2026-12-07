@@ -36,10 +36,10 @@ Use this package for MathJax image rendering, including nested expressions and d
 
 ## Install
 
-Install version 0.3.1 through OpenCode:
+Install version 0.3.2 through OpenCode:
 
 ```sh
-opencode plugin add opencode-latex@0.3.1
+opencode plugin add opencode-latex@0.3.2
 ```
 
 Alternatively, replace the existing LaTeX entry in `opencode.jsonc`:
@@ -47,21 +47,21 @@ Alternatively, replace the existing LaTeX entry in `opencode.jsonc`:
 ```jsonc
 {
   "$schema": "https://opencode.ai/config.json",
-  "plugins": ["opencode-latex@0.3.1"]
+  "plugins": ["opencode-latex@0.3.2"]
 }
 ```
 
 Preserve your other plugins and remove duplicate LaTeX entries.
 
-The [GitHub release](https://github.com/kriss-spy/opencode-latex/releases/tag/v0.3.1) also includes a package tarball. For a local install, extract it, run `npm install --omit=dev --omit=peer` in its `package` directory, and configure that directory's absolute path. Use forward slashes in Windows JSON paths.
+The [GitHub release](https://github.com/kriss-spy/opencode-latex/releases/tag/v0.3.2) also includes a package tarball. For a local install, extract it, run `npm install --omit=dev --omit=peer` in its `package` directory, and configure that directory's absolute path. Use forward slashes in Windows JSON paths.
 
 Passing `--omit=dev --omit=peer` installs only runtime dependencies (`opentui-math`) and avoids npm pulling large transitive peer trees or emitting `EBADENGINE` warnings for `@opentui/core` (which declares Node.js >=26.4.0). OpenCode supplies `@opencode/plugin` and `@opentui/core` from its bundled runtime.
 
 The package's `./tui` companion loads automatically. Restart OpenCode after installing or updating the package.
 
-Version 0.3.1 requires OpenCode 2.4.0+ and Core 0.9.4+. Core 0.7.x and 0.8.x are not supported.
+Version 0.3.2 requires OpenCode 2.4.0+ and Core 0.9.4+. Core 0.7.x and 0.8.x are not supported.
 
-Exact pins such as `opencode-latex@0.2.0` are not auto-updated by OpenCode 2.4.0's version-range plugin updater. Upgrade the pinned entry manually to `opencode-latex@0.3.1`. Remove duplicate entries before restarting OpenCode.
+Exact pins such as `opencode-latex@0.2.0` are not auto-updated by OpenCode 2.4.0's version-range plugin updater. Upgrade the pinned entry manually to `opencode-latex@0.3.2`. Remove duplicate entries before restarting OpenCode.
 
 The server ID is `io.github.kriss-spy.opencode-latex`. The TUI ID is `io.github.kriss-spy.opencode-latex.tui`. Package configuration paths stay the same. If you use ID-based enable/disable selectors, update the old `opencode.latex.tui` selector to the new TUI ID. `opencode.latex` now refers only to OpenCode's built-in renderer.
 
@@ -102,6 +102,10 @@ I^2 &= \int_0^{2\pi}\int_0^\infty e^{-r^2}r\,dr\,d\theta \\
 
 Use the `latex` fence exactly. This plugin takes precedence for that language and leaves `math` and other languages unchanged.
 
+### Copy LaTeX source
+
+Click any rendered formula to copy its raw LaTeX source to the clipboard, or drag-select across a formula (alone or alongside surrounding prose) to include its raw LaTeX in the selection. Both work in graphical and Unicode-cell modes.
+
 ### Choose a default render mode
 
 Open the command palette with `Ctrl+P` and select **LaTeX: Set default render mode**, or run:
@@ -121,7 +125,7 @@ Options are optional. Configure them in OpenCode's **TUI config (`cli.json`)**, 
 {
   "plugins": [
     {
-      "package": "opencode-latex@0.3.1",
+      "package": "opencode-latex@0.3.2",
       "options": {
         "color": "#d4d4d4",
         "graphicsMode": "auto",
@@ -133,7 +137,7 @@ Options are optional. Configure them in OpenCode's **TUI config (`cli.json`)**, 
 }
 ```
 
-Keep `"opencode-latex@0.3.1"` (or your local path) in `opencode.jsonc` as well so the server instruction plugin stays active.
+Keep `"opencode-latex@0.3.2"` (or your local path) in `opencode.jsonc` as well so the server instruction plugin stays active.
 
 - `color` sets the equation foreground. Its default follows OpenCode's light or dark theme.
 - `graphicsMode` selects `"auto"`, forced `"kitty"`, forced `"sixel"`, or portable `"cells"` rendering. The default is `"auto"`; a saved command-palette selection overrides it until **Use configured default** is selected.
@@ -146,11 +150,11 @@ Keep `"opencode-latex@0.3.1"` (or your local path) in `opencode.jsonc` as well s
 
 `Markdown code-block renderer already registered: latex` can indicate duplicate registration or a conflict with a host's built-in renderer. Renaming a plugin alone cannot fix a host that rejects all duplicate language registrations.
 
-Use 0.3.1 with OpenCode 2.4.0+. The 2.4.2 registry keeps each plugin's contributions separate and [selects the last registered handler](https://github.com/anomalyco/opencode/blob/v2.4.2/packages/tui/src/plugin/markdown.ts). Remove older local copies and duplicate config entries. Check both `~/.config/opencode/plugins/` and project `.opencode/plugins/` directories. Do not disable the built-in renderer on a supported host.
+Use 0.3.2 with OpenCode 2.4.0+. The 2.4.2 registry keeps each plugin's contributions separate and [selects the last registered handler](https://github.com/anomalyco/opencode/blob/v2.4.2/packages/tui/src/plugin/markdown.ts). Remove older local copies and duplicate config entries. Check both `~/.config/opencode/plugins/` and project `.opencode/plugins/` directories. Do not disable the built-in renderer on a supported host.
 
 ### OpenTUI environment-variable conflict
 
-If loading fails with `OPENTUI_FORCE_UNICODE` already registered with different configuration, update to 0.3.1 on OpenCode 2.4.0+ and restart OpenCode. This release uses Core 0.9.x and the host's shared runtime instead of the old Core dependency cap. Existing Git forks and cached 0.1.x installations must also be updated; changing their version label does not replace old dependencies.
+If loading fails with `OPENTUI_FORCE_UNICODE` already registered with different configuration, update to 0.3.2 on OpenCode 2.4.0+ and restart OpenCode. This release uses Core 0.9.x and the host's shared runtime instead of the old Core dependency cap. Existing Git forks and cached 0.1.x installations must also be updated; changing their version label does not replace old dependencies.
 
 ### Raw red LaTeX
 
@@ -164,7 +168,7 @@ Version 0.3.1 composites both Kitty and SIXEL formulas over their enclosing UI b
 
 ### Known unresolved issues in obsidian-opencode
 
-Version 0.3.1 does not fix either of these reported problems:
+Version 0.3.2 does not fix either of these reported problems:
 
 - Formula images can look blurry, especially on high-density displays. Source inspection points to the embedded xterm image addon's CSS-pixel canvas and the SIXEL sizing path. A runtime pixel-density check and a host-side fix remain outstanding.
 - Light lines can appear along formula image edges in dark mode. Unfilled SIXEL padding or image scaling may expose a different terminal background. The exact encoder/decoder cause has not been verified.
@@ -187,11 +191,11 @@ The narrow `opentui-math` transport adapter is in `src/opentui-math.ts`. It keep
 
 ## Compatibility and verification
 
-Version 0.3.1 supports OpenCode 2.4.0+ with Core >=0.9.4 <0.10.0. Typecheck and 44 tests pass on Core 0.9.4 / SDK 2.4.0, Core 0.9.9 / SDK 2.4.2, and Core 0.9.12 / SDK 2.4.3. Tests also pass with the minimum Bun 1.3.14 runtime.
+Version 0.3.2 supports OpenCode 2.4.0+ with Core >=0.9.4 <0.10.0. Typecheck and 54 tests pass on Windows 11 with Bun 1.4.4 / Core 0.9.9 / SDK 2.4.2 (clipboard and selection exports verified against Core 0.9.4). Previous 0.3.1 checks also covered Core 0.9.4 / SDK 2.4.0, Core 0.9.12 / SDK 2.4.3, and Bun 1.3.14.
 
 Older OpenCode 2.2/2.3 hosts use incompatible Markdown hooks and native image APIs. Supporting them would require a separate adapter and test matrix. Widening the peer range alone cannot make this build compatible. The historical 0.2.1 source targets OpenCode 2.2.2 / Core 0.7; it does not establish support for Core 0.8.
 
-The reporter confirmed beta.2's raw-source fix on Windows 11 / OpenCode 2.4.2. Version 0.3.1 was checked with a full existing pi session in Linux Ghostty and OpenCode 2.4.1. The 0.3.1 changes have not been verified on Windows or macOS. Obsidian blur and light image-edge artifacts remain unresolved. See [0.3.1 verification](https://github.com/kriss-spy/opencode-latex/blob/v0.3.1/docs/verification/ghostty-light-session.md) and [0.3.0 verification](https://github.com/kriss-spy/opencode-latex/blob/v0.3.0/docs/verification/0.3.0.md).
+On Windows 11, 0.3.2 was verified in Rio 0.5.32 (SIXEL rendering and scrolling, drag selection, and click-to-copy) and Windows Terminal (SIXEL). Rio 0.5.32 on Windows bundles ConPTY 1.25 which truncates streaming Kitty uploads (`raphamorim/rio#2074`); select **SIXEL graphics** via `/latex-render-mode` or `graphicsMode: "sixel"` in `cli.json` as a workaround. WezTerm's native Windows ConPTY does not pass SIXEL/Kitty through (use Unicode cells or WSL/`wezterm ssh`). Obsidian blur and light image-edge artifacts remain unresolved. See [0.3.1 verification](https://github.com/kriss-spy/opencode-latex/blob/v0.3.1/docs/verification/ghostty-light-session.md) and [0.3.0 verification](https://github.com/kriss-spy/opencode-latex/blob/v0.3.0/docs/verification/0.3.0.md).
 
 ## License
 

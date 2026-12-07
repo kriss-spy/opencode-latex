@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here.
 
+## 0.3.2 - 2026-12-07
+
+- Adds whole-formula OpenTUI drag selection (`getSelectedText()`) so selecting across rendered formulas—alone or with surrounding Markdown prose—copies their raw LaTeX source in both graphical and Unicode-cell modes (#4, #10).
+- Adds click-to-copy on rendered formulas (with drag discrimination so dragging to select does not trigger click-to-copy) using OpenTUI's host and OSC 52 clipboard adapters with toast feedback (#4).
+- Adds an explicit `"sixel"` option to `graphicsMode` and `/latex-render-mode` so terminals advertising both Kitty and SIXEL (such as Rio on Windows, where bundled ConPTY 1.25 truncates streaming Kitty uploads) can force SIXEL (#10).
+- Documents configuring TUI plugin `options` in `cli.json` (instead of `opencode.jsonc`, which does not forward `options` to `./tui` companions) and using `npm install --omit=dev --omit=peer` for local release tarball installs (#10).
+- Passes typecheck and 54 tests on Windows 11 / Bun 1.4.4 with Core 0.9.9 / SDK 2.4.2; manually verified in Rio 0.5.32 (SIXEL rendering & scrolling, drag selection, click-to-copy) and probed on Windows Terminal and WezTerm.
+
 ## 0.3.1 - 2026-12-02
 
 - Fixes dark Kitty formula rectangles in Ghostty by compositing formula pixels and cell padding over the enclosing UI background.
