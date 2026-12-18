@@ -129,6 +129,7 @@ Options are optional. Configure them in OpenCode's **TUI config (`cli.json`)**, 
       "options": {
         "color": "#d4d4d4",
         "graphicsMode": "auto",
+        "background": "theme",
         "fontSize": 20,
         "pixelRatio": 2
       }
@@ -141,6 +142,7 @@ Keep `"opencode-latex@0.3.2"` (or your local path) in `opencode.jsonc` as well s
 
 - `color` sets the equation foreground. Its default follows OpenCode's light or dark theme.
 - `graphicsMode` selects `"auto"`, forced `"kitty"`, forced `"sixel"`, or portable `"cells"` rendering. The default is `"auto"`; a saved command-palette selection overrides it until **Use configured default** is selected.
+- `background` selects `"theme"` (default) or `"transparent"`. `"transparent"` keeps the formula PNG's alpha in Kitty graphics instead of compositing it over the enclosing UI background, so a terminal's `background-opacity` and `background-blur` show through. It is intended for surrounding UI that is itself transparent (for example OpenCode's `system` theme); with an opaque surrounding background, Ghostty can show its terminal default background through the transparent image cells. SIXEL has no alpha support and still composites over the enclosing background. Unicode cells are unaffected.
 - `fontSize` sets the graphical MathJax font size. The default is `20`.
 - `pixelRatio` increases raster sharpness without changing the intended cell footprint. The default is `2` (typical values are `1`–`4`; very high values can hit raster size limits or slow rendering).
 

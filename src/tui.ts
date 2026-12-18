@@ -85,6 +85,7 @@ export default Plugin.define({
       : context.themeMode === "light" ? "#24292f" : "#d4d4d4"
     const fontSize = positiveNumber(context.options.fontSize, 20)
     const pixelRatio = positiveNumber(context.options.pixelRatio, 2)
+    const transparentBackground = context.options.background === "transparent"
     const configuredMode = graphicsMode(context.options.graphicsMode)
     const [settings, updateSettings] = context.storage.store<Settings>("settings", {
       initial: { graphicsMode: null },
@@ -186,6 +187,7 @@ export default Plugin.define({
           foregroundColor: color(),
           graphicsForegroundColor: color,
           graphicsBackgroundColor: () => context.theme.background.base,
+          transparentBackground,
           graphicsMode: effectiveMode(),
           fontSize,
           pixelRatio,
