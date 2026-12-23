@@ -31,6 +31,7 @@ export interface GraphicalLatexRenderableOptions extends LatexRenderableOptions 
   maxRasterPixels?: number
   graphicsForegroundColor?: string | (() => string)
   graphicsBackgroundColor?: ColorInput | (() => ColorInput)
+  transparentBackground?: boolean
   selectable?: boolean
   onCopy?: (content: string) => void | Promise<void>
 }
@@ -78,6 +79,7 @@ export class GraphicalLatexRenderable extends LatexRenderable {
   private matteSizeKey: string | undefined
   private matteBackgroundKey: string | undefined
   private readonly graphicsBackground: ColorInput | (() => ColorInput) | undefined
+  private readonly transparentBackground: boolean
   private imageColumns = 0
   private imageRows = 0
   private rasterRevision = 0
@@ -95,6 +97,7 @@ export class GraphicalLatexRenderable extends LatexRenderable {
     this.onCopyHandler = options.onCopy
     this.graphicsMode = options.graphicsMode ?? "auto"
     this.graphicsBackground = options.graphicsBackgroundColor
+    this.transparentBackground = options.transparentBackground === true
     this.fontSize = positiveNumber(options.fontSize, 20)
     this.pixelRatio = positiveNumber(options.pixelRatio, 2)
     this.graphicsParseOptions = {
@@ -302,7 +305,7 @@ export class GraphicalLatexRenderable extends LatexRenderable {
     const background = super.backgroundColor
     const originX = this.buffered ? 0 : this.screenX
     const originY = this.buffered ? 0 : this.screenY
-    if (background.a > 0 && this.width > 0 && this.height > 0) {
+    if (!this.supportsTransparentGraphics() && background.a > 0 && this.width > 0 && this.height > 0) {
       buffer.fillRect(originX, originY, this.width, this.height, background)
     }
     this.renderGraphics(buffer)
@@ -346,6 +349,7 @@ export class GraphicalLatexRenderable extends LatexRenderable {
       pixelHeight,
       Math.max(1, Math.round(columns * cellWidth)),
       Math.max(1, Math.round(rows * cellHeight)),
+      this.supportsTransparentGraphics(),
     )
     if (!prepared) return
 
@@ -437,7 +441,11 @@ export class GraphicalLatexRenderable extends LatexRenderable {
       super.foregroundColor = color
       this.graphicsForegroundColor = color
     }
-    if (this.mattedRuntimeImage && this.matteBackgroundKey !== this.resolveGraphicsBackground().toInts().join(":")) {
+    if (
+      this.mattedRuntimeImage &&
+      !this.supportsTransparentGraphics() &&
+      this.matteBackgroundKey !== this.resolveGraphicsBackground().toInts().join(":")
+    ) {
       this.requestRender()
     }
     if (
@@ -551,23 +559,33 @@ export class GraphicalLatexRenderable extends LatexRenderable {
     }
   }
 
+  private supportsTransparentGraphics(): boolean {
+    if (!this.transparentBackground) return false
+    const protocol = this.requestedImageProtocol()
+    if (protocol === "kitty") return true
+    if (protocol === "sixel") return false
+    return this.effectiveGraphicsProtocol === "kitty"
+  }
+
   private ensureMattedRuntimeImage(
     contentPixelWidth: number,
     contentPixelHeight: number,
     cellPixelWidth: number,
     cellPixelHeight: number,
+    transparent = false,
   ): PreparedRuntimeImage | undefined {
     const source = this.ensureRuntimeImage()
     if (!source) return undefined
     const canvasWidth = Math.max(source.width, Math.ceil(source.width * cellPixelWidth / contentPixelWidth))
     const canvasHeight = Math.max(source.height, Math.ceil(source.height * cellPixelHeight / contentPixelHeight))
-    const background = this.resolveGraphicsBackground().toInts()
-    const backgroundKey = background.join(":")
+    const background = transparent ? [0, 0, 0, 0] : this.resolveGraphicsBackground().toInts()
+    const backgroundKey = transparent ? "transparent" : background.join(":")
     const sizeKey = `${canvasWidth}:${canvasHeight}:${backgroundKey}`
     if (!this.mattedRuntimeImage || this.matteSizeKey !== sizeKey) {
       this.disposeMattedRuntimeImage()
       // Transparent pixels can expose the terminal default in SIXEL and Kitty
-      // (including Ghostty). Flatten the formula and cell padding over the UI.
+      // (including Ghostty). Flatten the formula and cell padding over the UI,
+      // except when the caller asked for a transparent Kitty image.
       const pixel = NativeImage.fromRgba(new Uint8Array(background), 1, 1, undefined, {
         owner: this.graphicsContext.nativeScene.resourceContext,
       })

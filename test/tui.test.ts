@@ -115,6 +115,25 @@ describe("TUI renderer registration", () => {
     expect(formula.graphicsForegroundColor).toBe("#d4d4d4")
   })
 
+  test("keeps Kitty output transparent when the background option is transparent", async () => {
+    const registered = await setupPlugin({ background: "transparent" }, { kitty_graphics: true })
+    Object.defineProperty(registered.setup.renderer, "resolution", {
+      configurable: true, value: { width: 400, height: 200 },
+    })
+    const formula = registered.renderCodeBlock!(
+      { text: String.raw`\frac{1}{2}` } as never,
+      { defaultRender: () => null } as never,
+    ) as GraphicalLatexRenderable
+    registered.setup.renderer.root.add(formula)
+    expect(await formula.whenGraphicsReady()).toBe(true)
+    await registered.setup.renderOnce()
+    let image: NativeImage | undefined
+    ;(formula as unknown as { renderGraphics(buffer: unknown): void }).renderGraphics({
+      drawImage(value: NativeImage) { image = value; return true },
+    })
+    expect(Array.from(image!.raw().data.slice(-4))).toEqual([0, 0, 0, 0])
+  })
+
   test("isolates graphics from an incompatible host MathJax global", () => {
     const directory = mkdtempSync(join(tmpdir(), "latex-mathjax-"))
     cleanups.push(() => rmSync(directory, { recursive: true, force: true }))
